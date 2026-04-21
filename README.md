@@ -11,7 +11,10 @@
 
 ## 📋 What is MSN?
 
-**MSN (Meeting's System & Notes)** is an AI-powered meeting minutes management platform built for engineering and construction projects. It replaces manual, error-prone ATA (Ata de Reunião / Meeting Minutes) processes with an intelligent, structured workflow where every saved meeting automatically receives an **AI-generated executive summary** powered by **GitHub Models (gpt-4o-mini)**.
+**MSN (Meeting's System & Notes)** is an AI-powered meeting minutes management platform built for engineering and construction projects. It replaces manual, error-prone ATA (Ata de Reunião / Meeting Minutes) processes with an intelligent, structured workflow featuring two deeply embedded **AI agents** powered by **GitHub Models (gpt-4o-mini)**:
+
+1. **AI Meeting Summary** — automatically generated when a meeting is saved
+2. **Project Chatbot** — a floating AI assistant that answers natural-language questions about any project
 
 ### The Problem
 Engineering companies like Kubik Engenharia manage dozens of complex technical meetings per month. Each meeting generates:
@@ -19,14 +22,23 @@ Engineering companies like Kubik Engenharia manage dozens of complex technical m
 - Attachments (drawings, specs, photos)
 - Change history across multiple revisions
 
-Writing accurate, professional meeting summaries is time-consuming and inconsistent. Critical decisions get buried in long documents.
+Writing accurate, professional meeting summaries is time-consuming and inconsistent. Critical decisions get buried in long documents. Finding specific information across dozens of meetings requires searching through pages of records manually.
 
 ### The Solution
-MSN embeds an **AI agent** directly into the meeting workflow:
+MSN embeds **two AI agents** directly into the meeting workflow:
+
+#### Agent 1 — AI Meeting Summary
 1. Engineer fills in the meeting header (date, number, supplier, discipline, participants)
 2. Documents and action items are tracked in a live spreadsheet grid
-3. On **Save**, GitHub Models (gpt-4o-mini) reads the full meeting context — header fields, all action items, statuses, responsible parties, and file attachments — and generates a professional **executive summary**
+3. On **Save**, GitHub Models (gpt-4o-mini) reads the full meeting context — header fields, all action items, statuses, responsible parties, and file attachments — and generates a structured **executive summary** with four sections: Key Points Discussed, Action Items, Referenced Documents, and Conclusion
 4. The summary is permanently stored with the meeting and displayed in the Meeting Environment
+5. When a meeting is **edited** and re-saved, the AI regenerates the summary incorporating the changes
+
+#### Agent 2 — Project Chatbot
+1. A floating chat bubble appears on every project page
+2. Users ask natural-language questions: *"What's overdue?", "Who is responsible for the structural drawings?", "Summarize last month's meetings"*
+3. The chatbot receives the full project context — all meetings, action items, statuses, participants, notes, and AI summaries — and answers conversationally with multi-turn memory
+4. Powered by `gpt-4o-mini` via `POST /api/ai/project-chat`
 
 ---
 
@@ -44,7 +56,9 @@ MSN embeds an **AI agent** directly into the meeting workflow:
 
 ---
 
-## 🤖 AI Feature — GitHub Models Integration
+## 🤖 AI Features — GitHub Models Integration
+
+### Agent 1: AI Meeting Summary
 
 When a user saves an ATA, the backend calls the **GitHub Models API** (`models.inference.ai.azure.com`) with `gpt-4o-mini`:
 
@@ -57,45 +71,63 @@ The model receives:
 - Participants list
 - All action items (topic, detail, status, responsible, dates)
 - Attachment filenames
+- Meeting notes/details
 
-And returns a **200-word professional executive summary** in English that is stored with the meeting and displayed with a "GitHub Models · gpt-4o-mini" badge.
+And returns a structured summary with four sections — Key Points Discussed, Action Items, Referenced Documents, and Conclusion — stored permanently with the meeting and displayed with a "GitHub Models · gpt-4o-mini" badge.
 
-When a meeting is **edited** and re-saved, the AI regenerates the summary incorporating the changes.
+### Agent 2: Project Chatbot
+
+A floating chat bubble on every project page allows natural-language Q&A:
+
+```
+POST /api/ai/project-chat
+```
+
+The model receives:
+- Full project context (all meetings + all action items)
+- Conversation history for multi-turn dialogue
+- The user's question
+
+The chatbot can answer questions like:
+- *"What meetings happened in March?"*
+- *"Which items are still pending?"*
+- *"Who is responsible for the concrete pour?"*
+- *"Summarize the last three meetings"*
 
 ---
 
 ## 🏗️ Architecture
 
 ```
-┌─────────────────────────────────────────────────────────┐
-│                    MSN Frontend (React)                  │
-│  ┌─────────────┐  ┌──────────────┐  ┌────────────────┐  │
-│  │ ATA Module  │  │   Meeting    │  │   Document     │  │
-│  │  (Project   │  │ Environment  │  │   Monitor      │  │
-│  │  Tracker)   │  │  (History)   │  │  (Dashboard)   │  │
-│  └──────┬──────┘  └──────────────┘  └────────────────┘  │
-│         │ Save ATA                                        │
-└─────────┼───────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────┐
+│                      MSN Frontend (React)                        │
+│  ┌─────────────┐  ┌──────────────┐  ┌────────────────┐          │
+│  │ ATA Module  │  │   Meeting    │  │   Document     │          │
+│  │  (Project   │  │ Environment  │  │   Monitor      │          │
+│  │  Tracker)   │  │  (History)   │  │  (Dashboard)   │          │
+│  └──────┬──────┘  └──────────────┘  └────────────────┘          │
+│         │ Save ATA          ↑ ProjectChatbot (floating bubble)   │
+└─────────┼───────────────────────────────────────────────────────┘
           │
-┌─────────▼───────────────────────────────────────────────┐
-│                  Express Backend (Node.js)               │
-│  ┌──────────────────┐    ┌────────────────────────────┐  │
-│  │  REST API        │    │  AI Summary Endpoint       │  │
-│  │  /api/projects   │    │  POST /api/ai/generate-    │  │
-│  │  /api/documents  │    │  summary                   │  │
-│  │  /api/upload     │    │  → GitHub Models API       │  │
-│  └──────┬───────────┘    │     gpt-4o-mini            │  │
-│         │                └────────────────────────────┘  │
-└─────────┼───────────────────────────────────────────────┘
+┌─────────▼───────────────────────────────────────────────────────┐
+│                    Express Backend (Node.js)                      │
+│  ┌──────────────────┐    ┌────────────────────────────────────┐  │
+│  │  REST API        │    │  AI Endpoints (GitHub Models)      │  │
+│  │  /api/projects   │    │  POST /api/ai/generate-summary     │  │
+│  │  /api/documents  │    │    → ATA executive summary         │  │
+│  │  /api/upload     │    │  POST /api/ai/project-chat         │  │
+│  └──────┬───────────┘    │    → Conversational project Q&A   │  │
+│         │                └────────────────────────────────────┘  │
+└─────────┼───────────────────────────────────────────────────────┘
           │
-┌─────────▼───────────────────────────────────────────────┐
-│                    Supabase                             │
-│  ┌──────────────┐  ┌──────────────┐  ┌───────────────┐  │
-│  │  projects    │  │  documents   │  │  Storage      │  │
-│  │  (meetings   │  │  (items +    │  │  (file        │  │
-│  │   as JSONB)  │  │  history)    │  │  attachments) │  │
-│  └──────────────┘  └──────────────┘  └───────────────┘  │
-└─────────────────────────────────────────────────────────┘
+┌─────────▼───────────────────────────────────────────────────────┐
+│                         Supabase                                 │
+│  ┌──────────────┐  ┌──────────────┐  ┌───────────────┐          │
+│  │  projects    │  │  documents   │  │  Storage      │          │
+│  │  (meetings   │  │  (items +    │  │  (file        │          │
+│  │   as JSONB)  │  │  history)    │  │  attachments) │          │
+│  └──────────────┘  └──────────────┘  └───────────────┘          │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
 ---
@@ -176,12 +208,13 @@ Or use the included `render.yaml` for one-click deploy.
 | **Company** | [Kubik Engenharia](https://kubik.eng.br/) |
 | **SDK used** | GitHub Copilot SDK ecosystem · GitHub Models API |
 | **Model** | `gpt-4o-mini` via `models.inference.ai.azure.com` |
+| **AI Agents** | 2 — Meeting Summary Generator + Project Chatbot |
 
 ### Scoring alignment
-- ✅ **Customer/Business Value (30 pts)**: Solves a real pain point for Kubik Engenharia's project management
-- ✅ **Technical Execution (25 pts)**: Full-stack working solution with Supabase, AI integration, file storage
-- ✅ **SDK Leverage (25 pts)**: GitHub Models API integrated as an agentic workflow inside the app
-- ✅ **Storytelling (20 pts)**: Clear problem → solution → demo flow
+- ✅ **Customer/Business Value (30 pts)**: Solves a real pain point for Kubik Engenharia's project management — reduces summary writing time and gives instant answers about project status
+- ✅ **Technical Execution (25 pts)**: Full-stack working solution with Supabase, two AI integrations, file storage, and multi-turn conversation memory
+- ✅ **SDK Leverage (25 pts)**: GitHub Models API integrated as two distinct agentic workflows inside the app — one proactive (auto-summary on save), one interactive (chatbot Q&A)
+- ✅ **Storytelling (20 pts)**: Clear problem → solution → demo flow with real engineering project use case
 
 ---
 
@@ -192,13 +225,17 @@ MSN/
 ├── frontend/               # React + Vite + Tailwind
 │   └── src/
 │       ├── pages/
-│       │   ├── project-tracker/    # ATA Module (main data entry)
-│       │   ├── meeting-environment/ # Meeting history & AI summaries
-│       │   └── document-monitor/  # Status dashboard
+│       │   ├── project-tracker/       # ATA Module (main data entry)
+│       │   ├── meeting-environment/   # Meeting history & AI summaries
+│       │   └── document-monitor/     # Status dashboard
 │       ├── components/
+│       │   ├── chatbot/
+│       │   │   └── ProjectChatbot.tsx # Floating AI chat bubble
+│       │   └── project/
+│       │       └── MeetingRegistrationSection.tsx  # AI summary on save
 │       └── stores/
 ├── backend/                # Node.js + Express
-│   └── server.js           # API + GitHub Models AI endpoint
+│   └── server.js           # API + two GitHub Models AI endpoints
 ├── AGENTS.md               # Agent instructions for Cursor
 ├── apm.yml                 # APM manifest
 ├── mcp.json                # MCP server configuration
