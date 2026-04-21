@@ -1,0 +1,41 @@
+name: msn-meeting-system
+version: "1.0.0"
+description: >
+  MSN (Meeting's System & Notes) — AI-powered meeting minutes platform
+  built for the Vancouver Web Summit 2026 GitHub Copilot SDK Hackathon.
+  Integrates GitHub Models (gpt-4o-mini) to auto-generate executive summaries
+  for engineering meeting minutes (ATAs).
+
+metadata:
+  hackathon: Vancouver Web Summit 2026 — GitHub Copilot SDK Hackathon
+  company: Kubik Engenharia (https://kubik.eng.br/)
+  theme: "Build an Agent Into Any App"
+
+skills:
+  - name: generate-ata-summary
+    description: >
+      Generates an AI executive summary for an engineering meeting (ATA)
+      using all available context: date, number, supplier, discipline,
+      participants, action items, statuses, and file attachments.
+    endpoint: POST /api/ai/generate-summary
+    model: gpt-4o-mini
+    provider: github-models
+
+mcp_servers:
+  - name: supabase
+    description: Supabase MCP server for database operations
+    config: mcp.json
+
+integrations:
+  - type: github-models
+    model: gpt-4o-mini
+    base_url: https://models.inference.ai.azure.com
+    auth: GITHUB_TOKEN
+
+stack:
+  frontend: react+typescript+vite+tailwind
+  backend: nodejs+express
+  database: supabase
+  storage: supabase-storage
+  auth: supabase-auth
+  deploy: render
