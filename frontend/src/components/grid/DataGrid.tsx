@@ -98,7 +98,7 @@ export function DataGrid() {
     { key: 'detalhe', label: 'DETAIL', type: 'text', width: '3fr' },
     { key: 'responsavel', label: 'RESPONSIBLE', type: 'text', width: '1.5fr' },
     { key: 'status', label: 'STATUS', type: 'select', width: '1fr' },
-    { key: 'attachments', label: 'ANEXO', type: 'file', width: '0.7fr' },
+    { key: 'attachments', label: 'ATTACHMENTS', type: 'file', width: '0.7fr' },
   ];
 
   const handleCellEdit = useCallback(async (id: string, field: string, value: any) => {

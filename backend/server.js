@@ -739,27 +739,28 @@ app.post('/api/ai/generate-summary', async (req, res) => {
         }).join('\n')
       : '  No items recorded.';
 
-    const prompt = `You are an expert technical meeting secretary. Generate a concise, professional executive summary (3-5 paragraphs) in English for the following meeting minutes (ATA).
+    const prompt = `Generate a professional meeting summary using ONLY the four sections below, in this exact order. Do NOT include a title, date, supplier, discipline, or participant list — those are already displayed separately in the UI.
 
-Meeting Details:
-- Date: ${meetingDate || 'N/A'}
-- ATA Number: ${meetingNumber || 'N/A'}
-- Supplier / Contractor: ${supplier || 'N/A'}
-- Discipline: ${discipline || 'N/A'}
-- Participants: ${participants && participants.length > 0 ? participants.join(', ') : 'N/A'}
-- Meeting Notes: ${details || 'No additional details provided.'}
+Meeting Notes: ${details || 'No additional details provided.'}
 
 Action Items / Documents Discussed:
 ${docsSection}
 
 ${attachments && attachments.length > 0 ? `Referenced Files: ${attachments.join(', ')}` : ''}
 
-Instructions:
-- Write a professional executive summary that captures the key decisions, action items, and outcomes.
-- Highlight the most critical items, their current status, and responsible parties.
-- Keep the tone formal and objective.
-- Do NOT include any markdown headers or bullet points — use plain prose paragraphs only.
-- Maximum 200 words.`;
+Output format (use these exact section headers, no other headers):
+
+Key Points Discussed:
+- [bullet each key discussion point or decision made during the meeting]
+
+Action Items:
+- [bullet each action item with responsible party and deadline if available, using the data above]
+
+Referenced Documents:
+- [bullet each document or file referenced; if none, write "None."]
+
+Conclusion:
+[Two to three sentences summarising the overall outcome, next steps, and any critical risks or blockers. Keep the tone formal and objective.]`;
 
     const response = await axios.post(
       'https://models.inference.ai.azure.com/chat/completions',
@@ -768,12 +769,12 @@ Instructions:
         messages: [
           {
             role: 'system',
-            content: 'You are a professional technical meeting secretary that generates concise executive summaries for engineering meeting minutes (ATAs). Always respond in English with plain prose, no markdown but also include bullet points in a good structured way.'
+            content: 'You are a professional technical meeting secretary. Generate concise, well-structured meeting summaries in English. Use plain text only — no markdown symbols like **, ##, or __. Use the section headers and bullet points exactly as instructed.'
           },
           { role: 'user', content: prompt }
         ],
         max_tokens: 1000,
-        temperature: 0.4
+        temperature: 0.3
       },
       {
         headers: {
@@ -795,6 +796,86 @@ Instructions:
     res.status(500).json({
       success: false,
       error: error?.response?.data?.error?.message || 'Failed to generate AI summary'
+    });
+  }
+});
+
+// Project chatbot endpoint
+app.post('/api/ai/project-chat', async (req, res) => {
+  try {
+    const { question, projectContext, conversationHistory } = req.body;
+
+    const githubToken = process.env.GITHUB_TOKEN;
+    if (!githubToken) {
+      return res.status(500).json({ success: false, error: 'GitHub token not configured' });
+    }
+
+    const { projectName, meetings, documents } = projectContext || {};
+
+    const meetingsSummary = Array.isArray(meetings) && meetings.length > 0
+      ? meetings.map((m, i) => {
+          const parts = [
+            `Meeting ${i + 1}: ${m.numero || 'N/A'} | Date: ${m.data || 'N/A'} | Supplier: ${m.fornecedor || 'N/A'} | Discipline: ${m.disciplina || 'N/A'}`,
+            `  Participants: ${Array.isArray(m.participantes) ? m.participantes.join(', ') : 'N/A'}`,
+          ];
+          if (m.detalhes) parts.push(`  Notes: ${m.detalhes}`);
+          if (m.resumo) parts.push(`  AI Summary: ${m.resumo}`);
+          if (Array.isArray(m.arquivos) && m.arquivos.length > 0) {
+            parts.push(`  Files: ${m.arquivos.map(f => f.fileName || f.name || f).join(', ')}`);
+          }
+          return parts.join('\n');
+        }).join('\n\n')
+      : 'No meetings recorded.';
+
+    const docsSummary = Array.isArray(documents) && documents.length > 0
+      ? documents.map((d, i) =>
+          `Item ${d.numeroItem || i + 1}: "${d.documento || 'N/A'}" | Detail: "${d.detalhe || 'N/A'}" | Status: ${d.status || 'N/A'} | Responsible: ${d.responsavel || 'N/A'} | Start: ${d.dataInicio || '-'} | End: ${d.dataFim || '-'}`
+        ).join('\n')
+      : 'No action items recorded.';
+
+    const systemPrompt = `You are a helpful project assistant for the project "${projectName || 'Unknown'}". You have access to all meeting records and action items for this project. Answer questions concisely and accurately based on the project data provided. If the answer is not in the data, say so honestly. Always respond in English.
+
+PROJECT DATA:
+=== MEETINGS ===
+${meetingsSummary}
+
+=== ACTION ITEMS / DOCUMENTS ===
+${docsSummary}`;
+
+    const messages = [
+      { role: 'system', content: systemPrompt },
+      ...(Array.isArray(conversationHistory) ? conversationHistory : []),
+      { role: 'user', content: question }
+    ];
+
+    const response = await axios.post(
+      'https://models.inference.ai.azure.com/chat/completions',
+      {
+        model: 'gpt-4o-mini',
+        messages,
+        max_tokens: 600,
+        temperature: 0.3
+      },
+      {
+        headers: {
+          'Authorization': `Bearer ${githubToken}`,
+          'Content-Type': 'application/json'
+        },
+        timeout: 30000
+      }
+    );
+
+    const answer = response.data?.choices?.[0]?.message?.content?.trim();
+    if (!answer) {
+      return res.status(500).json({ success: false, error: 'No answer generated' });
+    }
+
+    res.json({ success: true, answer });
+  } catch (error) {
+    console.error('Project chat error:', error?.response?.data || error.message);
+    res.status(500).json({
+      success: false,
+      error: error?.response?.data?.error?.message || 'Failed to get answer'
     });
   }
 });

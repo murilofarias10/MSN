@@ -52,6 +52,15 @@ export function GridRow({
     }
   };
 
+  const getStatusLabel = (status: string) => {
+    switch (status) {
+      case "A iniciar": return "Not Started";
+      case "Em andamento": return "In Progress";
+      case "Finalizado": return "Completed";
+      default: return status;
+    }
+  };
+
   return (
     <div 
       className="flex items-center border-b border-border transition-colors hover:opacity-90"
@@ -81,7 +90,7 @@ export function GridRow({
                   aria-label={canCreate ? "Editar status" : "Status (somente leitura)"}
                 >
                   <Badge variant={getStatusBadgeVariant(value as string)} className="text-xs">
-                    {value as string}
+                    {getStatusLabel(value as string)}
                   </Badge>
                 </button>
               </div>

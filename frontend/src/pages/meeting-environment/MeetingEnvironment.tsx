@@ -1,4 +1,4 @@
-import { useMemo, useState, useCallback, useEffect, useRef } from "react";
+import React, { useMemo, useState, useCallback, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,6 +26,54 @@ import { toast } from "sonner";
 import { getApiUrl, getStaticUrl } from "@/lib/api-config";
 import type { MeetingMetadata, ProjectDocument } from "@/types/project";
 import { generateMeetingsZipReport } from "@/services/zipReportGenerator";
+import { ProjectChatbot } from "@/components/chatbot/ProjectChatbot";
+
+const AiSummaryRenderer = ({ text }: { text: string }) => {
+  const lines = text.split('\n').filter(l => l.trim() !== '');
+
+  const elements: React.ReactNode[] = [];
+  let bulletBuffer: string[] = [];
+
+  const flushBullets = (key: string) => {
+    if (bulletBuffer.length > 0) {
+      elements.push(
+        <ul key={key} className="list-disc list-inside space-y-1 pl-1">
+          {bulletBuffer.map((item, i) => (
+            <li key={i} className="text-sm text-muted-foreground leading-relaxed">
+              {item}
+            </li>
+          ))}
+        </ul>
+      );
+      bulletBuffer = [];
+    }
+  };
+
+  lines.forEach((line, idx) => {
+    const trimmed = line.trim();
+    const isBullet = trimmed.startsWith('- ') || trimmed.startsWith('• ') || trimmed.startsWith('* ');
+    if (isBullet) {
+      bulletBuffer.push(trimmed.replace(/^[-•*]\s+/, ''));
+    } else {
+      flushBullets(`bullets-${idx}`);
+      const isHeader = trimmed.endsWith(':') || /^[A-Z].*:$/.test(trimmed);
+      elements.push(
+        isHeader ? (
+          <p key={idx} className="text-xs font-semibold text-foreground mt-2 first:mt-0">
+            {trimmed}
+          </p>
+        ) : (
+          <p key={idx} className="text-sm text-muted-foreground leading-relaxed">
+            {trimmed}
+          </p>
+        )
+      );
+    }
+  });
+  flushBullets('bullets-end');
+
+  return <div className="space-y-1.5">{elements}</div>;
+};
 
 const ExpandableText = ({ text, title }: { text: string; title?: string }) => {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -685,7 +733,7 @@ const MeetingEnvironment = () => {
           <div className="flex items-center justify-between gap-4 flex-shrink-0">
             <div>
               <h2 className="text-2xl font-bold text-foreground">
-                Ambiente de Reuniões
+                Meeting Environment
                 {selectedProject && (
                   <span className="text-lg font-normal text-muted-foreground ml-2">
                     - {selectedProject.name}
@@ -903,7 +951,7 @@ const MeetingEnvironment = () => {
                                   </div>
                                   <div className="text-sm text-muted-foreground">
                                     {meeting.resumo ? (
-                                      <p className="line-clamp-4">{meeting.resumo}</p>
+                                      <AiSummaryRenderer text={meeting.resumo} />
                                     ) : (
                                       <p className="italic text-muted-foreground/60">AI summary will be generated on save</p>
                                     )}
@@ -1039,7 +1087,10 @@ const MeetingEnvironment = () => {
                                                     doc.status === 'A iniciar' ? 'bg-blue-100 text-blue-800' :
                                                     'bg-gray-100 text-gray-800'
                                                   }`}>
-                                                    {doc.status}
+                                                    {doc.status === 'Finalizado' ? 'Completed' :
+                                                     doc.status === 'Em andamento' ? 'In Progress' :
+                                                     doc.status === 'A iniciar' ? 'Not Started' :
+                                                     doc.status}
                                                   </span>
                                                 </td>
                                                 <td className="px-3 py-2">
@@ -1397,6 +1448,14 @@ const MeetingEnvironment = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Floating project chatbot */}
+      {selectedProject && (
+        <ProjectChatbot
+          project={selectedProject}
+          documents={documents.filter((d) => d.projectId === selectedProject.id)}
+        />
+      )}
     </div>
   );
 };

@@ -212,3 +212,7 @@ coverage/
 # Ignore these if they exist
 supabase/.temp/
 .supabase/
+
+#Presentation files
+MSN-original.pptx
+MSN-short.pptx

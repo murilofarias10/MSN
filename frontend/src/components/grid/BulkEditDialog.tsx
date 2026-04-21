@@ -70,12 +70,12 @@ export function BulkEditDialog({ open, onOpenChange, selectedIds, onComplete }: 
                 onValueChange={(value: "A iniciar" | "Em andamento" | "Finalizado" | "Info") => setUpdates(prev => ({ ...prev, status: value }))}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Selecionar status" />
+                  <SelectValue placeholder="Select status" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="A iniciar">A iniciar</SelectItem>
-                  <SelectItem value="Em andamento">Em andamento</SelectItem>
-                  <SelectItem value="Finalizado">Finalizado</SelectItem>
+                  <SelectItem value="A iniciar">Not Started</SelectItem>
+                  <SelectItem value="Em andamento">In Progress</SelectItem>
+                  <SelectItem value="Finalizado">Completed</SelectItem>
                   <SelectItem value="Info">Info</SelectItem>
                 </SelectContent>
               </Select>
